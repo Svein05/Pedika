@@ -6,6 +6,7 @@ import {
   signInWithPopup,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  validatePassword,
   sendEmailVerification,
   sendPasswordResetEmail,
   signOut,
@@ -27,6 +28,7 @@ export const auth = authConfigured
       }),
     )
   : null;
+if (auth) auth.languageCode = 'es';
 function requiredAuth() {
   if (!auth)
     throw new Error(
@@ -44,6 +46,8 @@ export async function emailLogin(
   if (register) {
     if (!validPassword(password))
       throw new Error("Completa los requisitos de la contraseña.");
+    const policy = await validatePassword(requiredAuth(), password);
+    if (!policy.isValid) throw new Error('La contraseña no cumple la política de seguridad. Revisa los caracteres y vuelve a intentarlo.');
     const result = await createUserWithEmailAndPassword(
       requiredAuth(),
       email,
