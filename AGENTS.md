@@ -6,7 +6,8 @@ Read `context.md` before changing this project. It records product decisions, ar
 - Use TypeScript, React and Vite; Cloudflare Workers + D1; Firebase Authentication. Use cf for Cloudflare CLI operations; do not add Wrangler configuration.
 - Keep every provider on its free plan. Never enable billing or purchase services.
 - Never trust a client-supplied business owner; derive it from a verified Firebase token. Business mutations belong in the shared domain command layer and persist atomically.
-- CLP uses integer amounts. Preserve payment history through reversals. Payments cover oldest sales first, with insertion order breaking same-day ties.
+- CLP uses integer amounts. Preserve payment history through reversals. Every new payment targets a specific order (saleId required), including initial payments. Do not redistribute it across the client's other orders.
 - Demo data must remain clearly labeled, held in memory and isolated from real accounts. Never silently fall back to demo or browser storage for real records.
 - Spanish UI, mobile first, accessible forms, clear task labels, no fabricated testimonials or claims. Run npm test and npm run worker:build for domain/backend changes.
+- Orders are organized around active campaigns; archived campaigns retain orders, payments and debts. Extras appear below campaigns. Use the shared custom Select, password visibility controls and styled dialogs; avoid native select popups, details menus and browser prompts. Keep drafts when adding a client from an order.
 - Use semantic atomic commits. Document material decisions and remaining limitations in context.md. Real Google, email and device workflows require real validation.
