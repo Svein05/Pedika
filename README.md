@@ -24,7 +24,7 @@ npm run worker:build
 1. Crea un proyecto Firebase **Spark**, sin activar facturación. Habilita Google y correo/contraseña en Authentication y autoriza los dominios que usarás.
 2. Copia `.env.example` a `.env.local` y completa los identificadores públicos de la app web. No uses claves privadas ni cuentas de servicio en variables `VITE_*`.
 3. Ejecuta `npm run db:local` para aplicar el esquema únicamente a D1 local y `npm run worker:dev` para abrir la aplicación con backend en el puerto 8787. El modo `backend` usa un ID de prueba que nunca se incluye en la compilación de producción. Abre `http://localhost:8787` para usar el dominio local autorizado en Firebase.
-4. Para alojar: cuenta gratuita de Cloudflare, D1 `pedika-db`, migración aplicada y proyecto Firebase coincidente en `cloudflare.config.ts`. Define `CLOUDFLARE_D1_ID` en el entorno de compilación con el ID real de D1. Compila con `npm run worker:build`; usa cf para desplegar el output precompilado solo después de autorizar la publicación.
+4. Desarrollo remoto: `develop` usa el Worker `pedika-development` y su propia base D1; `main` usa `pedika-production` y otra base. Consulta [docs/deployment.md](docs/deployment.md) para configurar GitHub, Firebase y cf. Después de autorizar integración/publicación, `npm run deploy:development` compila, migra y publica desarrollo. `npm run deploy:production` hace lo mismo para producción y requiere autorización independiente.
 
 Revisa [context.md](context.md) antes de desarrollar: contiene decisiones, Git Flow, arquitectura, validaciones y pendientes. Esta versión requiere validar OAuth, correo y persistencia con servicios reales antes de usar datos de clientes.
 
