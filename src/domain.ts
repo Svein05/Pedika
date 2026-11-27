@@ -28,6 +28,7 @@ export const campaignSchema = z.object({
   brand: text,
   name: text,
   due: date,
+  archivedAt: z.string().optional(),
 });
 const lineSchema = z.object({
   productId: id,
@@ -54,9 +55,15 @@ export const commandSchema = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("campaign"), campaign: campaignSchema }),
   z.object({
+    type: z.literal("archiveCampaign"),
+    campaignId: id,
+    archive: z.boolean(),
+  }),
+  z.object({
     type: z.literal("sale"),
     id,
     clientId: id,
+    campaignId: id.optional(),
     date,
     lines: z.array(lineSchema).min(1).max(20),
     payment: money,
@@ -66,6 +73,7 @@ export const commandSchema = z.discriminatedUnion("type", [
     type: z.literal("payment"),
     id,
     clientId: id,
+    saleId: id,
     amount: positive,
     date,
     method: z.enum(["Transferencia", "Efectivo", "Otro"]),
@@ -105,6 +113,7 @@ export type Campaign = z.infer<typeof campaignSchema>;
 export interface Sale {
   id: string;
   clientId: string;
+  campaignId?: string;
   date: string;
   lines: (z.infer<typeof lineSchema> & {
     name: string;
@@ -222,22 +231,22 @@ function unique(items: { id: string }[], value: string) {
   if (items.some((i) => i.id === value))
     throw new Error("Este registro ya existe.");
 }
-function applyPayment(s: State, payment: Omit<Payment, "allocations">) {
+function applyPayment(
+  s: State,
+  payment: Omit<Payment, "allocations">,
+  saleId: string,
+) {
   unique(s.payments, payment.id);
-  if (payment.amount > clientBalance(s, payment.clientId))
-    throw new Error("El pago supera la deuda pendiente del cliente.");
-  let remaining = payment.amount;
-  const allocations: Payment["allocations"] = [];
-  for (const sale of [...s.sales]
-    .filter((v) => v.clientId === payment.clientId)
-    .sort((a, b) => a.date.localeCompare(b.date))) {
-    const amount = Math.min(balance(s, sale), remaining);
-    if (amount > 0) {
-      allocations.push({ saleId: sale.id, amount });
-      remaining -= amount;
-    }
-  }
-  s.payments.push({ ...payment, allocations });
+  const sale = requireValue(
+    s.sales.find((v) => v.id === saleId && v.clientId === payment.clientId),
+    "El pedido no pertenece a este cliente.",
+  );
+  if (payment.amount > balance(s, sale))
+    throw new Error("El pago supera el saldo de este pedido.");
+  s.payments.push({
+    ...payment,
+    allocations: [{ saleId, amount: payment.amount }],
+  });
 }
 export function execute(
   previous: State,
@@ -274,12 +283,37 @@ export function execute(
       unique(s.campaigns, c.campaign.id);
       s.campaigns.push(c.campaign);
       break;
+    case "archiveCampaign": {
+      const campaign = requireValue(
+        s.campaigns.find((campaign) => campaign.id === c.campaignId),
+        "Campaña inexistente.",
+      );
+      campaign.archivedAt = c.archive ? timestamp : undefined;
+      break;
+    }
     case "sale": {
       unique(s.sales, c.id);
       requireValue(
         s.clients.find((x) => x.id === c.clientId),
         "Selecciona un cliente.",
       );
+      const campaignIds = new Set(
+        c.lines.filter((l) => l.source === "campaign").map((l) => l.campaignId),
+      );
+      if (c.campaignId) campaignIds.add(c.campaignId);
+      if (campaignIds.size > 1)
+        throw new Error("Cada pedido debe pertenecer a una sola campaña.");
+      const orderCampaignId = [...campaignIds][0];
+      if (orderCampaignId) {
+        const campaign = requireValue(
+          s.campaigns.find((v) => v.id === orderCampaignId),
+          "Campaña inexistente.",
+        );
+        if (campaign.archivedAt)
+          throw new Error(
+            "Esta campaña está terminada. Reábrela para agregar pedidos.",
+          );
+      }
       const lines = c.lines.map((line) => {
         const product = requireValue(
           s.products.find((p) => p.id === line.productId),
@@ -319,6 +353,7 @@ export function execute(
       s.sales.push({
         id: c.id,
         clientId: c.clientId,
+        campaignId: orderCampaignId,
         date: c.date,
         lines,
         total,
@@ -327,15 +362,19 @@ export function execute(
           ? "Solicitado"
           : "Recibido",
       });
-      // Even an initial payment follows the client's oldest debt, consistently with later payments.
+      // Initial payments always belong to the order being created.
       if (c.payment)
-        applyPayment(s, {
-          id: `${c.id}-initial`,
-          clientId: c.clientId,
-          amount: c.payment,
-          date: c.date,
-          method: "Otro",
-        });
+        applyPayment(
+          s,
+          {
+            id: `${c.id}-initial`,
+            clientId: c.clientId,
+            amount: c.payment,
+            date: c.date,
+            method: "Otro",
+          },
+          c.id,
+        );
       break;
     }
     case "payment":
@@ -343,7 +382,7 @@ export function execute(
         s.clients.find((x) => x.id === c.clientId),
         "Cliente inexistente.",
       );
-      applyPayment(s, c);
+      applyPayment(s, c, c.saleId);
       break;
     case "reversePayment": {
       const p = requireValue(
@@ -425,6 +464,10 @@ export function execute(
     product: "Producto registrado",
     stock: "Inventario ajustado",
     campaign: "Campaña creada",
+    archiveCampaign:
+      c.type === "archiveCampaign" && !c.archive
+        ? "Campaña reabierta"
+        : "Campaña terminada",
     sale: "Venta registrada",
     payment: "Pago recibido",
     reversePayment: "Pago revertido",
@@ -523,6 +566,25 @@ export function demoState(): State {
     ],
     payment: 13980,
     installments: [{ due: today(), amount: 13980 }],
+  });
+  s = execute(s, {
+    type: "sale",
+    id: "s3",
+    clientId: "c3",
+    campaignId: "cam1",
+    date: today(),
+    lines: [
+      {
+        productId: "p1",
+        quantity: 1,
+        price: 24990,
+        cost: 16000,
+        source: "campaign",
+        campaignId: "cam1",
+      },
+    ],
+    payment: 0,
+    installments: [{ due: today(), amount: 24990 }],
   });
   return s;
 }

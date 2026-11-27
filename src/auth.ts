@@ -1,4 +1,5 @@
 import { initializeApp } from "firebase/app";
+import { validPassword } from "./password";
 import {
   getAuth,
   GoogleAuthProvider,
@@ -41,6 +42,8 @@ export async function emailLogin(
   register: boolean,
 ) {
   if (register) {
+    if (!validPassword(password))
+      throw new Error("Completa los requisitos de la contraseña.");
     const result = await createUserWithEmailAndPassword(
       requiredAuth(),
       email,
@@ -68,6 +71,8 @@ export async function resendVerification() {
   if (user) await sendEmailVerification(user);
 }
 export function authMessage(error: unknown) {
+  if (error instanceof Error && error.name === "ZodError")
+    return "Revisa los campos obligatorios, montos y fechas del formulario.";
   const code = (error as { code?: string })?.code;
   const messages: Record<string, string> = {
     "auth/invalid-credential": "Revisa tu correo y contraseña.",

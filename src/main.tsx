@@ -53,6 +53,11 @@ import {
   type Sale,
 } from "./domain";
 import "./styles.css";
+import "./workflow.css";
+import { CorrectionDialog, type Correction } from "./CorrectionDialog";
+import { Select, PasswordField } from "./ui";
+import { passwordRules, validPassword } from "./password";
+import { CampaignOrders, OrderCard } from "./orders";
 
 type Page =
   "home" | "login" | "register" | "app" | "help" | "privacy" | "terms";
@@ -245,9 +250,6 @@ function Landing({
     <main>
       <section className="hero">
         <div className="hero-copy">
-          <span className="intro">
-            <span /> Tu día como consultora, más simple
-          </span>
           <h1>
             Tu negocio crece.
             <br />
@@ -263,16 +265,8 @@ function Landing({
               Explorar demostración <ArrowUpRight size={17} />
             </button>
           </div>
-          <div className="hero-note">
-            <Check size={15} /> Uso gratuito <span /> Desde tu celular o
-            computador
-          </div>
         </div>
         <div className="hero-preview">
-          <div className="preview-label">
-            <span>Una mirada a tu día</span>
-            <span>Datos de ejemplo</span>
-          </div>
           <div className="preview-window">
             <div className="preview-sidebar">
               <Flower2 />
@@ -287,11 +281,7 @@ function Landing({
                 <span>Mi negocio</span>
                 <span className="avatar">I</span>
               </div>
-              <p className="muted">Todo en su lugar</p>
-              <h2>
-                Buen día, Isabel <span className="greeting-flower">✳</span>
-              </h2>
-              <p className="muted">Esto es lo que tienes pendiente.</p>
+              <h2>Resumen</h2>
               <div className="preview-stats">
                 <div>
                   <small>Por cobrar</small>
@@ -301,7 +291,6 @@ function Landing({
                 <div>
                   <small>Por entregar</small>
                   <strong>5 pedidos</strong>
-                  <span>Todo listo para avanzar</span>
                 </div>
               </div>
               <div className="preview-list">
@@ -327,31 +316,10 @@ function Landing({
               </div>
             </div>
           </div>
-          <div className="floating-note">
-            <span>
-              <CheckCircle2 size={19} />
-            </span>
-            <div>
-              <strong>Un pago menos por recordar</strong>
-              <small>Cada abono actualiza el saldo.</small>
-            </div>
-          </div>
         </div>
-      </section>
-      <section className="benefit-strip">
-        <span>
-          <Users /> Tus clientes, siempre a mano
-        </span>
-        <span>
-          <ShoppingBag /> Cada campaña bajo control
-        </span>
-        <span>
-          <Wallet /> Cuentas claras, sin enredos
-        </span>
       </section>
       <section className="explanation">
         <div>
-          <span className="intro">Pensado para tu trabajo de cada día</span>
           <h2>
             Menos cuentas sueltas.
             <br />
@@ -441,6 +409,13 @@ function AuthPage({
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  useEffect(() => {
+    setPassword("");
+    setConfirmation("");
+    setMessage("");
+  }, [register]);
   async function run(fn: () => Promise<unknown>, success?: string) {
     setBusy(true);
     setMessage("");
@@ -448,12 +423,13 @@ function AuthPage({
       await fn();
       if (success) setMessage(success);
       else navigate("app");
-    } catch (e) {
-      setMessage(authMessage(e));
+    } catch (error) {
+      setMessage(authMessage(error));
     } finally {
       setBusy(false);
     }
   }
+  const passwordsMatch = password.length > 0 && password === confirmation;
   return (
     <main className="auth-layout">
       <div className="auth-aside">
@@ -463,49 +439,38 @@ function AuthPage({
           <br />
           Todo en orden.
         </h1>
-        <p>
-          Tu libreta de clientes, tus campañas y tus cuentas. Juntas, donde las
-          necesitas.
-        </p>
-        <span>
-          <ShieldCheck size={18} /> Cada consultora tiene su espacio privado.
-        </span>
+        <p>Clientes, campañas y cuentas en tu propio espacio.</p>
       </div>
       <section className="auth-card">
-        <h2>{register ? "Crea tu cuenta" : "Qué bueno verte de nuevo"}</h2>
-        <p>
-          {register
-            ? "Empieza a organizar tu negocio con Pedika."
-            : "Ingresa para continuar con tu negocio."}
-        </p>
+        <h2>{register ? "Crea tu cuenta" : "Iniciar sesión"}</h2>
         {!authConfigured && (
-          <div className="notice">
-            El acceso real necesita la configuración de Firebase. Mientras
-            tanto, puedes{" "}
+          <div className="auth-unavailable">
+            Acceso en preparación.{" "}
             <button className="inline-link" onClick={startDemo}>
-              explorar la demostración
+              Explorar demo
             </button>
-            .
           </div>
         )}
         <Button
           secondary
           disabled={busy || !authConfigured}
-          onClick={() => run(googleLogin)}
+          onClick={() => void run(googleLogin)}
         >
           <span className="google-g">G</span> Continuar con Google
         </Button>
         <div className="separator">o con tu correo</div>
         <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const f = new FormData(e.currentTarget);
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (register && (!validPassword(password) || !passwordsMatch)) {
+              setMessage(
+                "Revisa los requisitos y la confirmación de contraseña.",
+              );
+              return;
+            }
+            const f = new FormData(event.currentTarget);
             void run(() =>
-              emailLogin(
-                String(f.get("email")),
-                String(f.get("password")),
-                register,
-              ),
+              emailLogin(String(f.get("email")), password, register),
             );
           }}
         >
@@ -515,21 +480,75 @@ function AuthPage({
             type="email"
             autoComplete="email"
           />
-          <Field
+          <PasswordField
+            key={register ? "register-password" : "login-password"}
             label="Contraseña"
             name="password"
-            type="password"
-            minLength={8}
             autoComplete={register ? "new-password" : "current-password"}
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            aria-describedby={register ? "password-requirements" : undefined}
           />
           {register && (
-            <small>
-              Al menos 8 caracteres. Al crear tu cuenta aceptas las{" "}
-              <a href="#terms">condiciones de uso</a> y la{" "}
-              <a href="#privacy">política de privacidad</a>.
-            </small>
+            <>
+              <ul id="password-requirements" className="password-requirements">
+                {passwordRules.map((rule) => (
+                  <li
+                    key={rule.label}
+                    className={rule.test(password) ? "met" : ""}
+                  >
+                    <span aria-hidden="true">
+                      {rule.test(password) ? (
+                        <Check size={13} />
+                      ) : (
+                        <span className="requirement-dot" />
+                      )}
+                    </span>
+                    <span>{rule.label}</span>
+                    <span className="sr-only">
+                      {rule.test(password) ? ": cumplido" : ": pendiente"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <PasswordField
+                label="Confirmar contraseña"
+                name="confirmation"
+                autoComplete="new-password"
+                value={confirmation}
+                onChange={(event) => setConfirmation(event.target.value)}
+                aria-invalid={Boolean(confirmation) && !passwordsMatch}
+                aria-describedby="password-match"
+              />
+              {confirmation && (
+                <p
+                  id="password-match"
+                  className={
+                    passwordsMatch ? "password-match met" : "password-match"
+                  }
+                  aria-live="polite"
+                >
+                  {passwordsMatch ? <Check size={14} /> : null}
+                  {passwordsMatch
+                    ? "Las contraseñas coinciden"
+                    : "Las contraseñas no coinciden"}
+                </p>
+              )}
+              <small>
+                Al crear tu cuenta aceptas las{" "}
+                <a href="#terms">condiciones de uso</a> y la{" "}
+                <a href="#privacy">política de privacidad</a>.
+              </small>
+            </>
           )}
-          <Button type="submit" disabled={busy || !authConfigured}>
+          <Button
+            type="submit"
+            disabled={
+              busy ||
+              !authConfigured ||
+              (register && (!validPassword(password) || !passwordsMatch))
+            }
+          >
             {busy
               ? "Un momento…"
               : register
@@ -541,16 +560,17 @@ function AuthPage({
               type="button"
               className="text-button"
               disabled={busy || !authConfigured}
-              onClick={(e) => {
-                const form = e.currentTarget.form!;
-                const email = String(new FormData(form).get("email"));
+              onClick={(event) => {
+                const email = String(
+                  new FormData(event.currentTarget.form!).get("email") || "",
+                );
                 if (!email) {
                   setMessage("Escribe tu correo para recuperar la contraseña.");
                   return;
                 }
                 void run(
                   () => resetPassword(email),
-                  "Si existe una cuenta con ese correo, recibirás las instrucciones disponibles para recuperarla.",
+                  "Si existe una cuenta con ese correo, recibirás instrucciones para recuperarla.",
                 );
               }}
             >
@@ -567,10 +587,7 @@ function AuthPage({
           {register ? "¿Ya tienes cuenta?" : "¿Primera vez aquí?"}{" "}
           <button
             className="inline-link"
-            onClick={() => {
-              setMessage("");
-              navigate(register ? "login" : "register");
-            }}
+            onClick={() => navigate(register ? "login" : "register")}
           >
             {register ? "Iniciar sesión" : "Crear cuenta"}
           </button>
@@ -590,20 +607,7 @@ function Field({
     </label>
   );
 }
-function Select({
-  label,
-  children,
-  ...props
-}: React.SelectHTMLAttributes<HTMLSelectElement> & { label: string }) {
-  return (
-    <label className="field">
-      <span>{label}</span>
-      <select required {...props}>
-        {children}
-      </select>
-    </label>
-  );
-}
+
 function InfoPage({ page }: { page: Page }) {
   return (
     <main className="info-page">
@@ -678,8 +682,8 @@ function InfoPage({ page }: { page: Page }) {
           <h2>Cobra con claridad</h2>
           <p>
             Usa pago completo, pendiente o cuotas. Los abonos se aplican a las
-            ventas más antiguas del cliente. El resumen distingue margen
-            estimado y movimientos de dinero.
+            pedidos correspondientes. El resumen distingue margen estimado y
+            movimientos de dinero.
           </p>
           <h2>Organiza campañas y entregas</h2>
           <p>
@@ -706,7 +710,6 @@ type Modal =
   | "product"
   | "campaign"
   | "sale"
-  | "payment"
   | "invoice"
   | "supplierPayment"
   | "stock"
@@ -730,6 +733,8 @@ function Workspace({
   const [message, setMessage] = useState("");
   const [search, setSearch] = useState("");
   const [selectedClient, setSelectedClient] = useState<string | null>(null);
+  const [correction, setCorrection] = useState<Correction | null>(null);
+  const [selectedCampaign, setSelectedCampaign] = useState<string | null>(null);
   const [mobileNav, setMobileNav] = useState(false);
   const [verified, setVerified] = useState(user?.emailVerified || false);
   const allowed = demo || verified;
@@ -739,15 +744,15 @@ function Workspace({
       .then(setSnapshot)
       .catch((e) => setMessage(authMessage(e)));
   }, [demo, allowed]);
-  async function save(command: Command) {
+  async function save(command: Command, closeAfter = true) {
     if (!snapshot) return;
     setBusy(true);
     setMessage("");
     try {
       const next = await mutate(demo, snapshot, command);
       setSnapshot(next);
-      setModal(null);
-      setMessage("Guardado correctamente.");
+      if (closeAfter) setModal(null);
+      setMessage("");
     } catch (e) {
       setMessage(authMessage(e));
       throw e;
@@ -762,17 +767,7 @@ function Workspace({
     type: "reversePayment" | "reverseSupplierPayment" | "cancel",
     id: string,
   ) {
-    const reason = window.prompt(
-      type === "cancel"
-        ? "Motivo de cancelación o devolución completa. Confirma que gestionaste la devolución del dinero, si corresponde."
-        : "Motivo de la reversión. Esta acción corrige el registro; no mueve dinero.",
-    );
-    if (reason?.trim())
-      action(
-        type === "cancel"
-          ? { type, saleId: id, reason }
-          : { type, paymentId: id, reason },
-      );
+    setCorrection({ type, id });
   }
   const s = snapshot?.state;
   const matches = (value: string) =>
@@ -780,6 +775,7 @@ function Workspace({
   const changeSection = (v: Section) => {
     setSection(v);
     setSelectedClient(null);
+    setSelectedCampaign(null);
     setSearch("");
     setMobileNav(false);
   };
@@ -788,10 +784,9 @@ function Workspace({
       <aside className={`sidebar ${mobileNav ? "open" : ""}`}>
         <Brand onClick={home} />
         <div className="business-chip">
-          <span className="avatar">{(s?.name || "M").slice(0, 1)}</span>
           <div>
             <strong>{s?.name || "Mi negocio"}</strong>
-            <small>Mi espacio de trabajo</small>
+            {demo && <small className="demo-indicator">Demo</small>}
           </div>
         </div>
         <nav aria-label="Mi negocio">
@@ -835,18 +830,10 @@ function Workspace({
           >
             <Menu />
           </button>
-          <span>
-            Mi negocio <ChevronRight size={14} /> <strong>{section}</strong>
-          </span>
+          <span className="mobile-workspace-title">Pedika</span>
           <span className="header-date">{formatDate(today())}</span>
-          <span className="avatar">{(s?.name || "M").slice(0, 1)}</span>
         </header>
-        {demo && (
-          <div className="demo-banner">
-            Estás explorando una demostración. Los datos son ficticios y no se
-            guardan al recargar.
-          </div>
-        )}
+
         <main className="workspace-main">
           {message && (
             <div role="status" className="notice dismissible">
@@ -909,65 +896,43 @@ function Workspace({
           ) : (
             <>
               <div className="page-heading">
-                <div>
-                  <p className="muted">
-                    {section === "Resumen"
-                      ? "Tu negocio, de un vistazo"
-                      : "Mi espacio de trabajo"}
-                  </p>
-                  <h1>
-                    {section === "Resumen"
-                      ? `Buen día${s.name ? `, ${s.name}` : ""}`
+                <h1>
+                  {section === "Resumen"
+                    ? "Resumen"
+                    : section === "Pedidos" && selectedCampaign
+                      ? s.campaigns.find((c) => c.id === selectedCampaign)
+                          ?.name || "Campaña"
                       : section}
-                  </h1>
-                  <p className="muted">
-                    {
-                      {
-                        Resumen:
-                          "Lo importante de hoy, para que sigas con tu día.",
-                        Clientes:
-                          "Cada cliente y sus cuentas, en un mismo lugar.",
-                        Pedidos: "De la primera solicitud a la última entrega.",
-                        Inventario: "Lo que tienes en casa, listo para vender.",
-                        Finanzas:
-                          "Tus cobros y tus compromisos con las marcas.",
-                      }[section]
-                    }
-                  </p>
-                </div>
+                </h1>
                 <div className="button-row">
-                  {section === "Resumen" || section === "Pedidos" ? (
-                    <>
-                      <Button
-                        secondary
-                        disabled={busy}
-                        onClick={() => setModal("payment")}
-                      >
-                        Registrar pago
-                      </Button>
-                      <Button disabled={busy} onClick={() => setModal("sale")}>
-                        <Plus size={18} /> Nueva venta
-                      </Button>
-                    </>
-                  ) : (
+                  {section === "Pedidos" && selectedCampaign ? null : (
                     <Button
                       disabled={busy}
-                      onClick={() =>
+                      onClick={() => {
+                        if (section === "Pedidos") setSelectedCampaign(null);
                         setModal(
                           section === "Clientes"
                             ? "client"
                             : section === "Inventario"
                               ? "product"
-                              : "invoice",
-                        )
-                      }
+                              : section === "Finanzas"
+                                ? "invoice"
+                                : section === "Pedidos"
+                                  ? "campaign"
+                                  : "sale",
+                        );
+                      }}
                     >
                       <Plus size={18} />
                       {section === "Clientes"
                         ? "Nuevo cliente"
                         : section === "Inventario"
                           ? "Agregar producto"
-                          : "Registrar factura"}
+                          : section === "Finanzas"
+                            ? "Registrar factura"
+                            : section === "Pedidos"
+                              ? "Nueva campaña"
+                              : "Nuevo pedido"}
                     </Button>
                   )}
                 </div>
@@ -1217,9 +1182,6 @@ function Workspace({
                           ?.notes || "Sin notas adicionales."}
                       </p>
                       <div className="button-row">
-                        <Button secondary onClick={() => setModal("payment")}>
-                          Registrar pago
-                        </Button>
                         <Button
                           secondary
                           onClick={() => setModal("editClient")}
@@ -1228,21 +1190,19 @@ function Workspace({
                         </Button>
                         <Whatsapp s={s} clientId={selectedClient} />
                       </div>
-                      <h3>Compras</h3>
+                      <h3>Pedidos</h3>
                       {s.sales
                         .filter((v) => v.clientId === selectedClient)
                         .map((v) => (
-                          <div className="data-row" key={v.id}>
-                            <div>
-                              <strong>
-                                {v.lines.map((l) => l.name).join(", ")}
-                              </strong>
-                              <small>
-                                {formatDate(v.date)} · {v.status}
-                              </small>
-                            </div>
-                            <strong>{clp(balance(s, v))} pendiente</strong>
-                          </div>
+                          <OrderCard
+                            key={v.id}
+                            sale={v}
+                            s={s}
+                            busy={busy}
+                            save={save}
+                            cancel={() => reverse("cancel", v.id)}
+                            reverse={(id) => reverse("reversePayment", id)}
+                          />
                         ))}
                       <h3>Historial de pagos</h3>
                       {s.payments
@@ -1328,67 +1288,26 @@ function Workspace({
                 </>
               )}
               {section === "Pedidos" && (
-                <>
-                  <div className="section-title">
-                    <h2>Ventas y entregas</h2>
-                    <Button secondary onClick={() => setModal("campaign")}>
-                      <Plus size={16} /> Nueva campaña
-                    </Button>
-                  </div>
-                  {s.sales
-                    .filter((v) =>
-                      matches(
-                        v.lines.map((l) => `${l.name} ${l.brand}`).join(" ") +
-                          s.clients.find((c) => c.id === v.clientId)?.name,
-                      ),
-                    )
-                    .map((v) => (
-                      <SaleCard
-                        key={v.id}
-                        sale={v}
-                        s={s}
-                        busy={busy}
-                        onStatus={(status) =>
-                          action({ type: "status", saleId: v.id, status })
-                        }
-                        cancel={() => reverse("cancel", v.id)}
-                      />
-                    ))}
-                  {!s.sales.length && (
-                    <section className="panel">
-                      <Empty text="Registra tu primera venta para seguir sus productos, entrega y pagos." />
-                    </section>
+                <CampaignOrders
+                  s={s}
+                  busy={busy}
+                  search={search}
+                  selected={selectedCampaign}
+                  select={setSelectedCampaign}
+                  newOrder={() => setModal("sale")}
+                  save={save}
+                  renderOrder={(sale) => (
+                    <OrderCard
+                      key={sale.id}
+                      sale={sale}
+                      s={s}
+                      busy={busy}
+                      save={save}
+                      cancel={() => reverse("cancel", sale.id)}
+                      reverse={(id) => reverse("reversePayment", id)}
+                    />
                   )}
-                  <h2 className="section-spacer">Campañas</h2>
-                  <section className="panel">
-                    {s.campaigns
-                      .filter((c) => matches(c.name + c.brand))
-                      .map((c) => (
-                        <div className="data-row" key={c.id}>
-                          <CalendarDays size={20} />
-                          <div>
-                            <strong>
-                              {c.brand} · {c.name}
-                            </strong>
-                            <small>Cierre: {formatDate(c.due)}</small>
-                          </div>
-                          <span>
-                            {
-                              s.sales.filter(
-                                (v) =>
-                                  v.status !== "Cancelado" &&
-                                  v.lines.some((l) => l.campaignId === c.id),
-                              ).length
-                            }{" "}
-                            pedidos
-                          </span>
-                        </div>
-                      ))}
-                    {!s.campaigns.length && (
-                      <Empty text="Crea una campaña para agrupar los encargos de cada marca." />
-                    )}
-                  </section>
-                </>
+                />
               )}
               {section === "Finanzas" && (
                 <>
@@ -1519,11 +1438,23 @@ function Workspace({
           Pedika · Tu negocio en orden <a href="#privacy">Privacidad</a>
         </div>
       </div>
+      {correction && (
+        <CorrectionDialog
+          correction={correction}
+          busy={busy}
+          close={() => {
+            if (!busy) setCorrection(null);
+          }}
+          save={save}
+        />
+      )}
       {modal && s && (
         <ModalForm
           kind={modal}
           s={s}
           selectedClient={selectedClient}
+          campaignId={selectedCampaign}
+          saveInline={(command) => save(command, false)}
           busy={busy}
           close={() => {
             if (!busy) setModal(null);
@@ -1598,98 +1529,7 @@ function Whatsapp({ s, clientId }: { s: State; clientId: string }) {
     </a>
   );
 }
-function SaleCard({
-  sale: v,
-  s,
-  busy,
-  onStatus,
-  cancel,
-}: {
-  sale: Sale;
-  s: State;
-  busy: boolean;
-  onStatus: (status: "Recibido" | "Entregado") => void;
-  cancel: () => void;
-}) {
-  return (
-    <article className="panel sale-card">
-      <div className="panel-heading">
-        <div>
-          <h2>{s.clients.find((c) => c.id === v.clientId)?.name}</h2>
-          <small>{formatDate(v.date)}</small>
-        </div>
-        <span
-          className={`badge ${v.status === "Entregado" ? "green" : "plum"}`}
-        >
-          {v.status}
-        </span>
-      </div>
-      {v.lines.map((l, i) => (
-        <div className="sale-line" key={i}>
-          <div>
-            <strong>
-              {l.quantity} × {l.name}
-            </strong>
-            <small>
-              {l.brand} · {l.variant || "Sin variante"} ·{" "}
-              {l.source === "stock"
-                ? "De casa"
-                : s.campaigns.find((c) => c.id === l.campaignId)?.name}
-            </small>
-          </div>
-          <span>{clp(l.price * l.quantity)}</span>
-        </div>
-      ))}
-      <div className="sale-bottom">
-        <span>
-          Total <strong>{clp(v.total)}</strong> · Pendiente{" "}
-          <strong>{clp(balance(s, v))}</strong>
-        </span>
-        <div className="button-row">
-          {v.status !== "Cancelado" && (
-            <button
-              className="inline-link danger"
-              disabled={busy}
-              onClick={cancel}
-            >
-              Cancelar / devolver
-            </button>
-          )}
-          {(v.status === "Solicitado" || v.status === "Recibido") && (
-            <Button
-              secondary
-              disabled={busy}
-              onClick={() =>
-                onStatus(v.status === "Solicitado" ? "Recibido" : "Entregado")
-              }
-            >
-              {v.status === "Solicitado"
-                ? "Marcar recibido"
-                : "Marcar entregado"}
-            </Button>
-          )}
-        </div>
-      </div>
-      {v.status !== "Cancelado" && (
-        <details>
-          <summary>
-            {v.installments.length > 1
-              ? `${v.installments.length} cuotas acordadas`
-              : "Vencimiento y pagos"}
-          </summary>
-          {v.installments.map((i, index) => (
-            <p key={index}>
-              {formatDate(i.due)} · {clp(i.amount)}
-            </p>
-          ))}
-          <small>
-            Los pagos del cliente se aplican a sus ventas más antiguas.
-          </small>
-        </details>
-      )}
-    </article>
-  );
-}
+
 function download(s: State) {
   const url = URL.createObjectURL(
     new Blob(
@@ -1714,6 +1554,8 @@ function ModalForm({
   kind,
   s,
   selectedClient,
+  campaignId,
+  saveInline,
   busy,
   close,
   save,
@@ -1721,6 +1563,8 @@ function ModalForm({
   kind: Exclude<Modal, null>;
   s: State;
   selectedClient: string | null;
+  campaignId?: string | null;
+  saveInline?: (command: Command) => Promise<void>;
   busy: boolean;
   close: () => void;
   save: (c: Command) => Promise<void>;
@@ -1731,8 +1575,7 @@ function ModalForm({
     editClient: "Editar cliente",
     product: "Agregar producto",
     campaign: "Nueva campaña",
-    sale: "Nueva venta",
-    payment: "Registrar pago",
+    sale: "Nuevo pedido",
     invoice: "Registrar factura",
     supplierPayment: "Pago a marca",
     stock: "Ajustar inventario",
@@ -1785,16 +1628,6 @@ function ModalForm({
         break;
       case "profile":
         command = { type: "profile", name: str("name") };
-        break;
-      case "payment":
-        command = {
-          type: "payment",
-          id: uid(),
-          clientId: str("clientId"),
-          amount: num("amount"),
-          date: str("date"),
-          method: str("method") as "Transferencia" | "Efectivo" | "Otro",
-        };
         break;
       case "invoice":
         command = {
@@ -1937,49 +1770,6 @@ function ModalForm({
           />
         </>
       )}
-      {kind === "payment" && (
-        <>
-          <Select
-            label="Cliente"
-            name="clientId"
-            defaultValue={selectedClient || ""}
-          >
-            <option value="" disabled>
-              Selecciona un cliente
-            </option>
-            {s.clients
-              .filter((c) => clientBalance(s, c.id) > 0)
-              .map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} · {clp(clientBalance(s, c.id))}
-                </option>
-              ))}
-          </Select>
-          <Field
-            label="Monto recibido (CLP)"
-            name="amount"
-            type="number"
-            min="1"
-            max="1000000000"
-            step="1"
-          />
-          <Field
-            label="Fecha del pago"
-            name="date"
-            type="date"
-            defaultValue={today()}
-          />
-          <Select label="Medio de pago" name="method">
-            <option>Transferencia</option>
-            <option>Efectivo</option>
-            <option>Otro</option>
-          </Select>
-          <p className="form-hint">
-            Se cubrirán primero las ventas más antiguas. Puedes registrar un
-            abono aunque el cliente no tenga cuotas acordadas.
-          </p>
-        </>
-      )}
       {kind === "invoice" && (
         <>
           <Select label="Campaña" name="campaignId" defaultValue="">
@@ -2075,6 +1865,7 @@ function ModalForm({
     </>
   );
   const dialogRef = React.useRef<HTMLDialogElement>(null);
+  const titleId = React.useId();
   useEffect(() => {
     dialogRef.current?.showModal();
   }, []);
@@ -2082,7 +1873,7 @@ function ModalForm({
     <dialog
       ref={dialogRef}
       className={`modal ${kind === "sale" ? "wide" : ""}`}
-      aria-labelledby="modal-title"
+      aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();
         close();
@@ -2092,7 +1883,7 @@ function ModalForm({
       }}
     >
       <div className="modal-heading">
-        <h2 id="modal-title">{title}</h2>
+        <h2 id={titleId}>{title}</h2>
         <button
           className="icon-button"
           disabled={busy}
@@ -2106,6 +1897,8 @@ function ModalForm({
         <SaleForm
           s={s}
           selectedClient={selectedClient}
+          campaignId={campaignId}
+          saveClient={saveInline || save}
           busy={busy}
           save={save}
         />
@@ -2154,11 +1947,15 @@ type DraftLine = {
 function SaleForm({
   s,
   selectedClient,
+  campaignId,
+  saveClient,
   busy,
   save,
 }: {
   s: State;
   selectedClient: string | null;
+  campaignId?: string | null;
+  saveClient: (command: Command) => Promise<void>;
   busy: boolean;
   save: (c: Command) => Promise<void>;
 }) {
@@ -2168,13 +1965,15 @@ function SaleForm({
     quantity: 1,
     price: 0,
     cost: 0,
-    source: "stock",
-    campaignId: "",
+    source: campaignId ? "campaign" : "stock",
+    campaignId: campaignId || "",
   });
   const [lines, setLines] = useState<DraftLine[]>([newLine()]);
   const [mode, setMode] = useState("full");
   const [count, setCount] = useState(2);
   const [error, setError] = useState("");
+  const [clientId, setClientId] = useState(selectedClient || "");
+  const [creatingClient, setCreatingClient] = useState(false);
   const total = lines.reduce((n, l) => n + l.price * l.quantity, 0);
   function update(key: string, values: Partial<DraftLine>) {
     setLines((old) =>
@@ -2196,7 +1995,8 @@ function SaleForm({
       await save({
         type: "sale",
         id: uid(),
-        clientId: String(f.get("clientId")),
+        clientId,
+        campaignId: campaignId || undefined,
         date,
         lines: lines.map(({ key: _key, ...l }) => l),
         payment: mode === "full" ? total : Number(f.get("initial") || 0),
@@ -2207,246 +2007,286 @@ function SaleForm({
     }
   }
   return (
-    <form onSubmit={submit}>
-      {(!s.clients.length || !s.products.length) && (
-        <div className="notice">
-          Primero registra al menos un cliente y un producto en sus secciones.
-        </div>
-      )}
-      <div className="form-grid">
-        <Select
-          label="Cliente"
-          name="clientId"
-          defaultValue={selectedClient || ""}
-        >
-          <option value="" disabled>
-            Selecciona un cliente
-          </option>
-          {s.clients.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </Select>
-        <Field
-          label="Fecha de venta"
-          name="date"
-          type="date"
-          defaultValue={today()}
-        />
-      </div>
-      <h3>Productos</h3>
-      {lines.map((l, index) => (
-        <div className="line-editor" key={l.key}>
-          <div className="line-heading">
-            <strong>Producto {index + 1}</strong>
-            {lines.length > 1 && (
+    <>
+      <form onSubmit={submit}>
+        {!s.products.length && (
+          <div className="notice">
+            Agrega un producto en Inventario para incluirlo en este pedido.
+          </div>
+        )}
+        <div className="form-grid">
+          <div className="client-picker">
+            <div className="field-heading">
+              <span>Cliente</span>
               <button
                 type="button"
-                className="icon-button"
-                aria-label={`Quitar producto ${index + 1}`}
-                onClick={() => setLines(lines.filter((x) => x.key !== l.key))}
+                className="inline-link"
+                onClick={() => setCreatingClient(true)}
               >
-                <Minus size={16} />
+                <Plus size={14} /> Nuevo cliente
               </button>
-            )}
-          </div>
-          <Select
-            label="Producto y variante"
-            value={l.productId}
-            onChange={(e) => {
-              const p = s.products.find((p) => p.id === e.target.value)!;
-              update(l.key, {
-                productId: p.id,
-                price: p.price,
-                cost: p.cost,
-                campaignId: "",
-              });
-            }}
-          >
-            <option value="" disabled>
-              Selecciona un producto
-            </option>
-            {s.products.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} · {p.variant || p.brand}
-              </option>
-            ))}
-          </Select>
-          <div className="form-grid">
+            </div>
             <Select
-              label="Origen"
-              value={l.source}
-              onChange={(e) =>
-                update(l.key, { source: e.target.value as DraftLine["source"] })
-              }
+              label="Seleccionar cliente"
+              name="clientId"
+              value={clientId}
+              onChange={(event) => setClientId(event.target.value)}
             >
-              <option value="stock">Disponible en casa</option>
-              <option value="campaign">Encargo por campaña</option>
-            </Select>
-            {l.source === "campaign" ? (
-              <Select
-                label="Campaña"
-                value={l.campaignId}
-                onChange={(e) => update(l.key, { campaignId: e.target.value })}
-              >
-                <option value="" disabled>
-                  Selecciona campaña
+              <option value="" disabled>
+                Selecciona un cliente
+              </option>
+              {s.clients.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
                 </option>
-                {s.campaigns
-                  .filter(
-                    (c) =>
-                      c.brand.toLocaleLowerCase() ===
-                      s.products
-                        .find((p) => p.id === l.productId)
-                        ?.brand.toLocaleLowerCase(),
-                  )
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.brand} · {c.name}
-                    </option>
-                  ))}
-              </Select>
-            ) : (
-              <p className="stock-hint">
-                {s.products.find((p) => p.id === l.productId)?.stock || 0}{" "}
-                unidades disponibles
-              </p>
-            )}
-            <Field
-              label="Cantidad"
-              type="number"
-              min="1"
-              max="10000"
-              step="1"
-              value={l.quantity}
-              onChange={(e) =>
-                update(l.key, { quantity: Number(e.target.value) })
-              }
-            />
-            <Field
-              label="Precio unitario (CLP)"
-              type="number"
-              min="0"
-              max="1000000000"
-              step="1"
-              value={l.price}
-              onChange={(e) => update(l.key, { price: Number(e.target.value) })}
-            />
-            <Field
-              label="Costo unitario (CLP)"
-              type="number"
-              min="0"
-              max="1000000000"
-              step="1"
-              value={l.cost}
-              onChange={(e) => update(l.key, { cost: Number(e.target.value) })}
-            />
+              ))}
+            </Select>
           </div>
-        </div>
-      ))}
-      <button
-        type="button"
-        className="inline-link"
-        disabled={lines.length >= 20}
-        onClick={() => setLines([...lines, newLine()])}
-      >
-        + Agregar otro producto
-      </button>
-      <div className="sale-total">
-        Total de la venta <strong>{clp(total)}</strong>
-      </div>
-      <Select
-        label="Forma de pago"
-        value={mode}
-        onChange={(e) => setMode(e.target.value)}
-      >
-        <option value="full">Pagó el total</option>
-        <option value="pending">Pendiente / abonos libres</option>
-        <option value="installments">Cuotas con fechas acordadas</option>
-      </Select>
-      {mode !== "full" && (
-        <>
           <Field
-            label="Abono inicial (CLP)"
-            name="initial"
-            type="number"
-            min="0"
-            max={total}
-            step="1"
-            defaultValue="0"
+            label="Fecha del pedido"
+            name="date"
+            type="date"
+            defaultValue={today()}
           />
-          {mode === "pending" ? (
-            <Field
-              label="Fecha acordada de pago"
-              name="due"
-              type="date"
-              defaultValue={today()}
-            />
-          ) : (
-            <>
-              <Select
-                label="Cantidad de cuotas"
-                value={count}
-                onChange={(e) => setCount(Number(e.target.value))}
-              >
-                {[2, 3, 4, 5, 6, 12].map((n) => (
-                  <option key={n} value={n}>
-                    {n}
+        </div>
+        <h3>Productos</h3>
+        {lines.map((l, index) => (
+          <div className="line-editor" key={l.key}>
+            <div className="line-heading">
+              <strong>Producto {index + 1}</strong>
+              {lines.length > 1 && (
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={`Quitar producto ${index + 1}`}
+                  onClick={() => setLines(lines.filter((x) => x.key !== l.key))}
+                >
+                  <Minus size={16} />
+                </button>
+              )}
+            </div>
+            <Select
+              label="Producto y variante"
+              value={l.productId}
+              onChange={(e) => {
+                const p = s.products.find((p) => p.id === e.target.value)!;
+                update(l.key, {
+                  productId: p.id,
+                  price: p.price,
+                  cost: p.cost,
+                  campaignId: campaignId || "",
+                });
+              }}
+            >
+              <option value="" disabled>
+                Selecciona un producto
+              </option>
+              {s.products
+                .filter(
+                  (p) =>
+                    !campaignId ||
+                    p.brand.toLocaleLowerCase() ===
+                      s.campaigns
+                        .find((c) => c.id === campaignId)
+                        ?.brand.toLocaleLowerCase(),
+                )
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} · {p.variant || p.brand}
                   </option>
                 ))}
+            </Select>
+            <div className="form-grid">
+              <Select
+                label="Origen"
+                value={l.source}
+                onChange={(e) =>
+                  update(l.key, {
+                    source: e.target.value as DraftLine["source"],
+                  })
+                }
+              >
+                <option value="stock">Disponible en casa</option>
+                <option value="campaign">Encargo por campaña</option>
               </Select>
-              <p className="form-hint">
-                Las cuotas reparten el total. El abono inicial cubrirá primero
-                las deudas más antiguas del cliente.
-              </p>
-              <div key={`${count}-${total}`}>
-                {Array.from({ length: count }, (_, i) => (
-                  <div className="form-grid" key={i}>
-                    <Field
-                      label={`Cuota ${i + 1} (CLP)`}
-                      name={`amount${i}`}
-                      type="number"
-                      min="1"
-                      max="1000000000"
-                      step="1"
-                      defaultValue={
-                        Math.floor(total / count) +
-                        (i === count - 1 ? total % count : 0)
-                      }
-                    />
-                    <Field
-                      label="Vencimiento"
-                      name={`due${i}`}
-                      type="date"
-                      defaultValue={today()}
-                    />
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-        </>
-      )}
-      <p className="form-hint">
-        Todo pago se asigna primero a la deuda más antigua del cliente, incluido
-        el pago de esta venta. Registrar un pago no realiza una transferencia
-        bancaria.
-      </p>
-      {error && (
-        <div className="notice" role="alert">
-          {error}
-        </div>
-      )}
-      <div className="modal-actions">
-        <Button
-          type="submit"
-          disabled={busy || !s.clients.length || !s.products.length}
+              {l.source === "campaign" && !campaignId ? (
+                <Select
+                  label="Campaña"
+                  value={l.campaignId}
+                  onChange={(e) =>
+                    update(l.key, { campaignId: e.target.value })
+                  }
+                >
+                  <option value="" disabled>
+                    Selecciona campaña
+                  </option>
+                  {s.campaigns
+                    .filter(
+                      (c) =>
+                        c.brand.toLocaleLowerCase() ===
+                        s.products
+                          .find((p) => p.id === l.productId)
+                          ?.brand.toLocaleLowerCase(),
+                    )
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.brand} · {c.name}
+                      </option>
+                    ))}
+                </Select>
+              ) : l.source === "stock" ? (
+                <p className="stock-hint">
+                  {s.products.find((p) => p.id === l.productId)?.stock || 0}{" "}
+                  unidades disponibles
+                </p>
+              ) : null}
+              <Field
+                label="Cantidad"
+                type="number"
+                min="1"
+                max="10000"
+                step="1"
+                value={l.quantity}
+                onChange={(e) =>
+                  update(l.key, { quantity: Number(e.target.value) })
+                }
+              />
+              <Field
+                label="Precio unitario (CLP)"
+                type="number"
+                min="0"
+                max="1000000000"
+                step="1"
+                value={l.price}
+                onChange={(e) =>
+                  update(l.key, { price: Number(e.target.value) })
+                }
+              />
+              <Field
+                label="Costo unitario (CLP)"
+                type="number"
+                min="0"
+                max="1000000000"
+                step="1"
+                value={l.cost}
+                onChange={(e) =>
+                  update(l.key, { cost: Number(e.target.value) })
+                }
+              />
+            </div>
+          </div>
+        ))}
+        <button
+          type="button"
+          className="inline-link"
+          disabled={lines.length >= 20}
+          onClick={() => setLines([...lines, newLine()])}
         >
-          {busy ? "Guardando…" : "Registrar venta"}
-        </Button>
-      </div>
-    </form>
+          + Agregar otro producto
+        </button>
+        <div className="sale-total">
+          Total del pedido <strong>{clp(total)}</strong>
+        </div>
+        <Select
+          label="Forma de pago"
+          value={mode}
+          onChange={(e) => setMode(e.target.value)}
+        >
+          <option value="full">Pagó el total</option>
+          <option value="pending">Pendiente / abonos libres</option>
+          <option value="installments">Cuotas con fechas acordadas</option>
+        </Select>
+        {mode !== "full" && (
+          <>
+            <Field
+              label="Abono inicial (CLP)"
+              name="initial"
+              type="number"
+              min="0"
+              max={total}
+              step="1"
+              defaultValue="0"
+            />
+            {mode === "pending" ? (
+              <Field
+                label="Fecha acordada de pago"
+                name="due"
+                type="date"
+                defaultValue={today()}
+              />
+            ) : (
+              <>
+                <Select
+                  label="Cantidad de cuotas"
+                  value={count}
+                  onChange={(e) => setCount(Number(e.target.value))}
+                >
+                  {[2, 3, 4, 5, 6, 12].map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </Select>
+                <p className="form-hint">
+                  Las cuotas reparten el total del pedido.
+                </p>
+                <div key={`${count}-${total}`}>
+                  {Array.from({ length: count }, (_, i) => (
+                    <div className="form-grid" key={i}>
+                      <Field
+                        label={`Cuota ${i + 1} (CLP)`}
+                        name={`amount${i}`}
+                        type="number"
+                        min="1"
+                        max="1000000000"
+                        step="1"
+                        defaultValue={
+                          Math.floor(total / count) +
+                          (i === count - 1 ? total % count : 0)
+                        }
+                      />
+                      <Field
+                        label="Vencimiento"
+                        name={`due${i}`}
+                        type="date"
+                        defaultValue={today()}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </>
+        )}
+        {error && (
+          <div className="notice" role="alert">
+            {error}
+          </div>
+        )}
+        <div className="modal-actions">
+          <Button
+            type="submit"
+            disabled={busy || !s.clients.length || !s.products.length}
+          >
+            {busy ? "Guardando…" : "Guardar pedido"}
+          </Button>
+        </div>
+      </form>
+      {creatingClient && (
+        <ModalForm
+          kind="client"
+          s={s}
+          selectedClient={null}
+          busy={busy}
+          close={() => setCreatingClient(false)}
+          save={async (command) => {
+            await saveClient(command);
+            if (command.type === "client") setClientId(command.client.id);
+            setCreatingClient(false);
+          }}
+        />
+      )}
+    </>
   );
 }
 createRoot(document.getElementById("root")!).render(
