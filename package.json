@@ -7,8 +7,8 @@
     "dev": "vite --host 127.0.0.1",
     "build": "tsc -b && vite build",
     "test": "vitest run",
-    "worker:dev": "vite --mode local --host 127.0.0.1 --port 8787",
-    "db:local": "cf d1 migrations apply 00000000-0000-4000-8000-000000000001 --mode local --local --dir migrations",
+    "worker:dev": "vite --mode backend --host 127.0.0.1 --port 8787 --strictPort",
+    "db:local": "cf d1 migrations apply 00000000-0000-4000-8000-000000000001 --mode backend --local --dir migrations",
     "worker:build": "tsc -b && vite build --mode worker"
   },
   "dependencies": {
