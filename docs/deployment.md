@@ -9,9 +9,9 @@ Las tareas continúan en `feature/pedika-platform`. Solo se integran y publican 
 
 ## Publicación desde GitHub
 
-El proyecto Pages `pedika` está conectado a `Svein05/Pedika`. Producción está asignada a `main` y sus despliegues automáticos están deshabilitados hasta autorizar su primer lanzamiento. Las previews están limitadas a `develop`; las ramas feature no despliegan. Pages ejecuta `npm test && npm run pages:build`, usa `dist` y tiene configurados los identificadores públicos de Firebase en preview.
+El proyecto Pages `pedika` está conectado a `Svein05/Pedika`. Producción está asignada a `main`, con despliegues automáticos habilitados tras la autorización del usuario. Las previews están limitadas a `develop`; las ramas feature no despliegan. Pages ejecuta `npm test && npm run pages:build`, usa `dist` y tiene configurados los identificadores públicos de Firebase en ambos entornos. Todo push a main debe seguir contando con autorización expresa.
 
-`pages/worker.ts` se compila a `dist/_worker.js`; `_routes.json` limita su ejecución a `/api/*`. Envía el Request original al servicio BACKEND, sin cambiar Origin, URL ni credenciales. El backend sigue verificando Firebase y cada comando. No se usa una URL arbitraria proporcionada por el navegador. Preview BACKEND apunta a `pedika-development`; producción permanece sin binding hasta desplegar su Worker. Sin binding responde 503, sin fallback a demo ni datos del otro entorno.
+`pages/worker.ts` se compila a `dist/_worker.js`; `_routes.json` limita su ejecución a `/api/*`. Envía el Request original al servicio BACKEND, sin cambiar Origin, URL ni credenciales. El backend sigue verificando Firebase y cada comando. No se usa una URL arbitraria proporcionada por el navegador. Preview BACKEND apunta a `pedika-development`; producción apunta a `pedika`. Sin binding responde 503, sin fallback a demo ni datos del otro entorno.
 
 El workflow `deploy.yml` queda como herramienta **manual** de publicación del backend, para no duplicar los despliegues nativos de Pages. Para usarlo, configurar:
 
@@ -26,7 +26,7 @@ No se ha configurado ningún secreto de GitHub para ese workflow manual. Sin eso
 
 Con la rama correspondiente ya integrada y autorizada, ejecutar `npx cf auth login` y luego `npm run deploy:development` o `npm run deploy:production`. Los comandos recompilan para el destino, aplican migraciones y despliegan el artefacto resultante. No reutilizar artefactos de otro entorno. `.env.local` solo aporta la configuración pública de Firebase al compilar en esta computadora.
 
-La dirección pública de desarrollo es `develop.pedika.pages.dev`; la dirección final es `pedika.pages.dev`. El antiguo host workers.dev queda como dirección técnica del backend; la aplicación usa `/api` en Pages, sin mostrar ese host. La base de producción conserva su nombre interno `pedika-production-db`. Antes de lanzar producción: desplegar su backend, configurar BACKEND en Pages producción, aportar la configuración pública Firebase, autorizar el host exacto en Firebase y habilitar/publicar main solo con autorización expresa.
+La dirección pública de desarrollo es `develop.pedika.pages.dev`; producción es `pedika.pages.dev`. El antiguo host workers.dev queda como dirección técnica del backend; la aplicación usa `/api` en Pages, sin mostrar ese host. La base de producción conserva su nombre interno `pedika-production-db`. Ambos hosts Pages están autorizados en Firebase. El backend productivo y su esquema D1 están desplegados; no se copiaron datos de pruebas a producción.
 
 ## Estado de cuentas y correo
 
