@@ -1,0 +1,41 @@
+{
+  "name": "pedika",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc -b && vite build",
+    "test": "vitest run",
+    "worker:dev": "vite --mode backend --host 127.0.0.1 --port 8787 --strictPort",
+    "db:local": "cf d1 migrations apply 00000000-0000-4000-8000-000000000001 --mode backend --local --dir migrations",
+    "worker:build": "tsc -b && vite build --mode worker",
+    "worker:build:development": "tsc -b && vite build --mode staging",
+    "deploy:development": "npm run worker:build:development && cf d1 migrations apply 8f41d8b8-1131-43c8-930a-db4c457cb458 --mode staging --dir migrations && cf deploy --mode staging --prebuilt",
+    "deploy:production": "npm run worker:build && cf d1 migrations apply 418df065-a77e-4c90-b88c-fbfb58771a3b --mode worker --dir migrations && cf deploy --mode worker --prebuilt"
+  },
+  "dependencies": {
+    "firebase": "^12.6.0",
+    "jose": "^6.1.0",
+    "lucide-react": "^0.468.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "zod": "^4.1.0"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "^1.13.6"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.0-rc.5",
+    "@cloudflare/workers-types": "^5.20261125.1",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.1.0",
+    "cf": "1.0.0-rc.6",
+    "prettier": "^3.10.1",
+    "typescript": "^5.9.0",
+    "vite": "^7.2.0",
+    "vitest": "^4.0.0"
+  }
+}
