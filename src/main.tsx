@@ -6,7 +6,6 @@ import React, {
 } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  ArrowUpRight,
   Check,
   ChevronRight,
   Users,
@@ -40,7 +39,7 @@ import {
   refreshVerification,
   resendVerification,
 } from "./auth";
-import { load, mutate, resetDemo, type Snapshot } from "./api";
+import { load, mutate, type Snapshot } from "./api";
 import {
   balance,
   clientBalance,
@@ -117,7 +116,6 @@ function App() {
   );
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(!authConfigured);
-  const [demo, setDemo] = useState(false);
   useEffect(
     () =>
       observeAuth((u) => {
@@ -136,26 +134,20 @@ function App() {
     setPage(p);
     window.scrollTo(0, 0);
   };
-  const startDemo = () => {
-    resetDemo();
-    setDemo(true);
-    navigate("app");
-  };
   if (page === "app" && !authReady)
     return (
       <div className="loading" role="status">
         Preparando tu sesión…
       </div>
     );
-  if (page === "app" && (demo || user))
+  if (page === "app" && user)
     return (
       <Workspace
-        demo={demo}
+        demo={false}
         user={user}
         home={() => navigate("home")}
         exit={async () => {
-          if (!demo) await logout();
-          setDemo(false);
+          await logout();
           navigate("home");
         }}
       />
@@ -176,7 +168,6 @@ function App() {
           {user ? (
             <Button
               onClick={() => {
-                setDemo(false);
                 navigate("app");
               }}
             >
@@ -193,12 +184,11 @@ function App() {
         </div>
       </header>
       {page === "home" ? (
-        <Landing register={() => navigate("register")} demo={startDemo} />
+        <Landing register={() => navigate("register")} />
       ) : page === "login" || page === "register" || page === "app" ? (
         <AuthPage
           register={page === "register"}
           navigate={navigate}
-          startDemo={startDemo}
         />
       ) : (
         <InfoPage page={page} />
@@ -239,13 +229,7 @@ function App() {
     </>
   );
 }
-function Landing({
-  register,
-  demo,
-}: {
-  register: () => void;
-  demo: () => void;
-}) {
+function Landing({ register }: { register: () => void }) {
   return (
     <main>
       <section className="hero">
@@ -261,9 +245,6 @@ function Landing({
           </p>
           <div className="hero-actions">
             <Button onClick={register}>Organizar mi negocio</Button>
-            <button className="demo-link" onClick={demo}>
-              Explorar demostración <ArrowUpRight size={17} />
-            </button>
           </div>
         </div>
         <div className="hero-preview">
@@ -401,11 +382,9 @@ function PreviewRow({
 function AuthPage({
   register,
   navigate,
-  startDemo,
 }: {
   register: boolean;
   navigate: (p: Page) => void;
-  startDemo: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -445,10 +424,7 @@ function AuthPage({
         <h2>{register ? "Crea tu cuenta" : "Iniciar sesión"}</h2>
         {!authConfigured && (
           <div className="auth-unavailable">
-            Acceso en preparación.{" "}
-            <button className="inline-link" onClick={startDemo}>
-              Explorar demo
-            </button>
+            Acceso en preparación.
           </div>
         )}
         <Button
@@ -456,7 +432,8 @@ function AuthPage({
           disabled={busy || !authConfigured}
           onClick={() => void run(googleLogin)}
         >
-          <span className="google-g">G</span> Continuar con Google
+          <img className="google-g" src="/brand/google-g.png" alt="" width="20" height="20" aria-hidden="true" />
+          Continuar con Google
         </Button>
         <div className="separator">o con tu correo</div>
         <form
@@ -634,8 +611,7 @@ function InfoPage({ page }: { page: Page }) {
           <h2>Tu control</h2>
           <p>
             Puedes exportar tus registros desde el resumen de tu negocio. No
-            compartas tu cuenta. La demostración usa datos ficticios en memoria
-            y se reinicia al recargar.
+            compartas tu cuenta.
           </p>
           <p>
             Antes de abrir el registro al público, el responsable del proyecto
