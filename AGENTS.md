@@ -3,7 +3,7 @@
 Read `context.md` before changing this project. It records product decisions, architecture, validation and pending real-provider setup.
 
 - Follow the user's Git Flow: main is production, develop is integration, work continues in feature/pedika-platform. No merges, pushes or branch deletion without explicit authorization for those actions. Do not add remotes beyond the authorized origin.
-- Use TypeScript, React and Vite; Cloudflare Workers + D1; Firebase Authentication. Use cf for Cloudflare CLI operations; do not add Wrangler configuration.
+- Use TypeScript, React and Vite; Cloudflare Pages frontend with an internal service binding to Workers + D1; Firebase Authentication. Pages production branch is main, and only develop deploys previews. Use cf for Cloudflare CLI operations; do not add Wrangler configuration.
 - Keep every provider on its free plan. Never enable billing or purchase services.
 - Never trust a client-supplied business owner; derive it from a verified Firebase token. Business mutations belong in the shared domain command layer and persist atomically.
 - CLP uses integer amounts. Preserve payment history through reversals. Every new payment targets a specific order (saleId required), including initial payments. Do not redistribute it across the client's other orders.

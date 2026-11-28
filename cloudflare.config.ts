@@ -10,7 +10,7 @@ export default defineConfig(({ mode }) => {
     ? { name: 'pedika-local-db', id: '00000000-0000-4000-8000-000000000001' }
     : databases[development ? 'staging' : 'production'];
   return { worker: {
-  name: development ? 'pedika-development' : 'pedika-production', entrypoint: './worker/index.ts', compatibilityDate: '2026-11-26',
+  name: development ? 'pedika-development' : 'pedika', entrypoint: './worker/index.ts', compatibilityDate: '2026-11-26',
   workersDev: true,
   assets: { notFoundHandling: 'single-page-application', runWorkerFirst: ['/api/*'] },
   env: { DB: bindings.d1(database), ASSETS: bindings.assets(), FIREBASE_PROJECT_ID: bindings.text(process.env.VITE_FIREBASE_PROJECT_ID || '') },
