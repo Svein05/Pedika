@@ -35,15 +35,13 @@ y computador. Pedika no está afiliada a Ésika, Avon ni otras marcas de catálo
 
 ## Empezar a usarla
 
-1. Abre [pedika.pages.dev](https://pedika.pages.dev/). Puedes explorar la demostración
-   antes de crear una cuenta.
+1. Abre [pedika.pages.dev](https://pedika.pages.dev/).
 2. Inicia sesión con Google o regístrate con correo y contraseña.
 3. Agrega tus clientes y productos; crea una campaña para los pedidos de catálogo.
 4. Registra cada pedido y, desde su misma tarjeta, sus pagos y entrega.
 
-La demostración usa datos ficticios en memoria y se reinicia al recargar.
-Las cuentas reales guardan su negocio en la base de datos del servicio; sus registros
-no se sustituyen por datos de demostración si ocurre un error.
+Cada cuenta guarda su negocio en la base de datos del servicio; sus registros
+no se sustituyen por datos ficticios si ocurre un error.
 
 ## Cuentas y datos
 
@@ -103,7 +101,7 @@ npm ci
 npm run dev
 ```
 
-Esto permite revisar la interfaz y su demostración. Para el acceso real, copia
+Esto permite revisar la interfaz. Para el acceso real, copia
 `.env.example` a `.env.local` y completa la configuración pública de tu app Firebase.
 Nunca coloques cuentas de servicio, claves privadas o credenciales de envío de correo
 en variables `VITE_*`.

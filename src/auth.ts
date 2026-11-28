@@ -32,7 +32,7 @@ if (auth) auth.languageCode = 'es';
 function requiredAuth() {
   if (!auth)
     throw new Error(
-      "El acceso estará disponible cuando se configure Firebase. Puedes explorar la demostración.",
+      "El acceso estará disponible cuando se configure Firebase.",
     );
   return auth;
 }
