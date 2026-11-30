@@ -43,6 +43,34 @@ export const commandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("client"), client: clientSchema }),
   z.object({ type: z.literal("product"), product: productSchema }),
   z.object({
+    type: z.literal("editProduct"),
+    product: productSchema.omit({ stock: true }),
+  }),
+  z.object({
+    type: z.literal("editCampaign"),
+    campaign: campaignSchema.omit({ archivedAt: true }),
+  }),
+  z.object({
+    type: z.literal("editInvoice"),
+    id,
+    campaignId: id,
+    amount: positive,
+    due: date,
+    notes: z.string().max(2000),
+  }),
+  z.object({
+    type: z.literal("editSale"),
+    id,
+    clientId: id,
+    campaignId: id.optional(),
+    date,
+    lines: z.array(lineSchema).min(1).max(20),
+    installments: z
+      .array(z.object({ due: date, amount: positive }))
+      .min(1)
+      .max(60),
+  }),
+  z.object({
     type: z.literal("stock"),
     productId: id,
     quantity: z
@@ -269,6 +297,95 @@ export function execute(
       unique(s.products, c.product.id);
       s.products.push(c.product);
       break;
+    case "editProduct": {
+      const product = requireValue(
+        s.products.find((p) => p.id === c.product.id),
+        "Producto inexistente.",
+      );
+      Object.assign(product, c.product);
+      break;
+    }
+    case "editCampaign": {
+      const campaign = requireValue(
+        s.campaigns.find((v) => v.id === c.campaign.id),
+        "Campaña inexistente.",
+      );
+      if (
+        campaign.brand !== c.campaign.brand &&
+        (s.sales.some(
+          (v) =>
+            v.campaignId === campaign.id ||
+            v.lines.some((l) => l.campaignId === campaign.id),
+        ) ||
+          s.invoices.some((i) => i.campaignId === campaign.id))
+      )
+        throw new Error(
+          "No se puede cambiar la marca de una campaña con pedidos o facturas.",
+        );
+      Object.assign(campaign, c.campaign);
+      break;
+    }
+    case "editInvoice": {
+      const invoice = requireValue(
+        s.invoices.find((i) => i.id === c.id),
+        "Factura inexistente.",
+      );
+      requireValue(
+        s.campaigns.find((v) => v.id === c.campaignId),
+        "Campaña inexistente.",
+      );
+      if (
+        (invoice.amount !== c.amount || invoice.campaignId !== c.campaignId) &&
+        s.supplierPayments.some(
+          (p) => p.invoiceId === invoice.id && !p.reversed,
+        )
+      )
+        throw new Error(
+          "Revierte los pagos antes de cambiar el importe o la campaña de esta factura.",
+        );
+      Object.assign(invoice, {
+        campaignId: c.campaignId,
+        amount: c.amount,
+        due: c.due,
+        notes: c.notes,
+      });
+      break;
+    }
+    case "editSale": {
+      const sale = requireValue(
+        s.sales.find((v) => v.id === c.id),
+        "Pedido inexistente.",
+      );
+      if (
+        !["Solicitado", "Recibido"].includes(sale.status) ||
+        paidSale(s, sale.id) > 0
+      )
+        throw new Error(
+          "Solo puedes editar pedidos sin pagos y todavía no entregados.",
+        );
+      const originalCampaign =
+        sale.campaignId || sale.lines.find((l) => l.campaignId)?.campaignId;
+      if (s.campaigns.find((v) => v.id === originalCampaign)?.archivedAt)
+        throw new Error("Reabre la campaña antes de editar sus pedidos.");
+      for (const line of sale.lines.filter((l) => l.source === "stock"))
+        requireValue(
+          s.products.find((p) => p.id === line.productId),
+          "Producto inexistente.",
+        ).stock += line.quantity;
+      const index = s.sales.findIndex((v) => v.id === c.id);
+      s.sales.splice(index, 1);
+      // Reuse all order creation validations on a private working copy. No writes
+      // or extra audit events escape if inventory, dates or installments fail.
+      const rebuilt = execute(s, { ...c, type: "sale", payment: 0 }, timestamp);
+      if (rebuilt.products.some((p) => p.stock > 100000))
+        throw new Error("Revisa las unidades disponibles.");
+      const replacement = rebuilt.sales.pop()!;
+      replacement.status = sale.status;
+      rebuilt.sales.splice(index, 0, replacement);
+      s.products = rebuilt.products;
+      s.sales = rebuilt.sales;
+      break;
+    }
     case "stock": {
       const product = requireValue(
         s.products.find((p) => p.id === c.productId),
@@ -462,6 +579,10 @@ export function execute(
     profile: "Perfil actualizado",
     client: "Cliente guardado",
     product: "Producto registrado",
+    editProduct: "Producto actualizado",
+    editCampaign: "Campaña actualizada",
+    editInvoice: "Factura actualizada",
+    editSale: "Pedido corregido",
     stock: "Inventario ajustado",
     campaign: "Campaña creada",
     archiveCampaign:
