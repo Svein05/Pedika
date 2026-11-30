@@ -1,6 +1,10 @@
 import React, {
   useEffect,
   useState,
+  useRef,
+  lazy,
+  Suspense,
+  useCallback,
   type FormEvent,
   type ReactNode,
 } from "react";
@@ -11,6 +15,7 @@ import {
   Users,
   ShoppingBag,
   Package,
+  Table2,
   Wallet,
   LayoutDashboard,
   Plus,
@@ -57,16 +62,21 @@ import { CorrectionDialog, type Correction } from "./CorrectionDialog";
 import { Select, PasswordField } from "./ui";
 import { passwordRules, validPassword } from "./password";
 import { CampaignOrders, OrderCard } from "./orders";
+import { SheetDialog, type PlanillaHandle } from "./sheet-dialog";
+const Planilla = lazy(() => import("./Planilla"));
 
 type Page =
   "home" | "login" | "register" | "app" | "help" | "privacy" | "terms";
-type Section = "Resumen" | "Clientes" | "Pedidos" | "Inventario" | "Finanzas";
+type Section =
+  "Resumen" | "Clientes" | "Pedidos" | "Inventario" | "Finanzas" | "Planilla";
+type NavigationGuard = (action: () => void) => void;
 const icons = {
   Resumen: LayoutDashboard,
   Clientes: Users,
   Pedidos: ShoppingBag,
   Inventario: Package,
   Finanzas: Wallet,
+  Planilla: Table2,
 };
 const uid = () => crypto.randomUUID();
 const formatDate = (date: string) =>
@@ -116,6 +126,13 @@ function App() {
   );
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(!authConfigured);
+  const navigationGuard = useRef<NavigationGuard | null>(null);
+  const registerNavigationGuard = useCallback(
+    (guard: NavigationGuard | null) => {
+      navigationGuard.current = guard;
+    },
+    [],
+  );
   useEffect(
     () =>
       observeAuth((u) => {
@@ -125,14 +142,30 @@ function App() {
     [],
   );
   useEffect(() => {
-    const change = () => setPage((location.hash.slice(1) as Page) || "home");
+    const change = () => {
+      const hash = location.hash,
+        next = (hash.slice(1) as Page) || "home";
+      if (navigationGuard.current && next !== "app") {
+        history.replaceState(null, "", "#app");
+        navigationGuard.current(() => {
+          navigationGuard.current = null;
+          history.replaceState(null, "", hash || location.pathname);
+          setPage(next);
+        });
+      } else setPage(next);
+    };
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
   const navigate = (p: Page) => {
-    location.hash = p === "home" ? "" : p;
-    setPage(p);
-    window.scrollTo(0, 0);
+    const go = () => {
+      navigationGuard.current = null;
+      location.hash = p === "home" ? "" : p;
+      setPage(p);
+      window.scrollTo(0, 0);
+    };
+    if (navigationGuard.current) navigationGuard.current(go);
+    else go();
   };
   if (page === "app" && !authReady)
     return (
@@ -143,6 +176,7 @@ function App() {
   if (page === "app" && user)
     return (
       <Workspace
+        onNavigationGuard={registerNavigationGuard}
         demo={false}
         user={user}
         home={() => navigate("home")}
@@ -186,10 +220,7 @@ function App() {
       {page === "home" ? (
         <Landing register={() => navigate("register")} />
       ) : page === "login" || page === "register" || page === "app" ? (
-        <AuthPage
-          register={page === "register"}
-          navigate={navigate}
-        />
+        <AuthPage register={page === "register"} navigate={navigate} />
       ) : (
         <InfoPage page={page} />
       )}
@@ -423,16 +454,21 @@ function AuthPage({
       <section className="auth-card">
         <h2>{register ? "Crea tu cuenta" : "Iniciar sesión"}</h2>
         {!authConfigured && (
-          <div className="auth-unavailable">
-            Acceso en preparación.
-          </div>
+          <div className="auth-unavailable">Acceso en preparación.</div>
         )}
         <Button
           secondary
           disabled={busy || !authConfigured}
           onClick={() => void run(googleLogin)}
         >
-          <img className="google-g" src="/brand/google-g.png" alt="" width="20" height="20" aria-hidden="true" />
+          <img
+            className="google-g"
+            src="/brand/google-g.png"
+            alt=""
+            width="20"
+            height="20"
+            aria-hidden="true"
+          />
           Continuar con Google
         </Button>
         <div className="separator">o con tu correo</div>
@@ -692,11 +728,13 @@ type Modal =
   | "profile"
   | null;
 function Workspace({
+  onNavigationGuard,
   demo,
   user,
   home,
   exit,
 }: {
+  onNavigationGuard: (guard: NavigationGuard | null) => void;
   demo: boolean;
   user: User | null;
   home: () => void;
@@ -704,6 +742,21 @@ function Workspace({
 }) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [section, setSection] = useState<Section>("Resumen");
+  const [sheetDirty, setSheetDirty] = useState(false);
+  const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
+  const sheetRef = useRef<PlanillaHandle>(null);
+  useEffect(() => {
+    onNavigationGuard(
+      section === "Planilla" && sheetDirty
+        ? (action) => setPendingLeave(() => action)
+        : null,
+    );
+    return () => onNavigationGuard(null);
+  }, [section, sheetDirty, onNavigationGuard]);
+  function guardLeave(action: () => void) {
+    if (section === "Planilla" && sheetDirty) setPendingLeave(() => action);
+    else action();
+  }
   const [modal, setModal] = useState<Modal>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -758,7 +811,7 @@ function Workspace({
   return (
     <div className="workspace">
       <aside className={`sidebar ${mobileNav ? "open" : ""}`}>
-        <Brand onClick={home} />
+        <Brand onClick={() => guardLeave(home)} />
         <div className="business-chip">
           <div>
             <strong>{s?.name || "Mi negocio"}</strong>
@@ -772,7 +825,9 @@ function Workspace({
               <button
                 key={item}
                 className={section === item ? "active" : ""}
-                onClick={() => changeSection(item)}
+                onClick={() => {
+                  if (item !== section) guardLeave(() => changeSection(item));
+                }}
               >
                 <Icon size={19} />
                 {item}
@@ -781,14 +836,26 @@ function Workspace({
           })}
         </nav>
         <div className="sidebar-bottom">
-          <button onClick={() => setModal("profile")}>
+          <button onClick={() => guardLeave(() => setModal("profile"))}>
             <SlidersHorizontal size={18} /> Mi perfil
           </button>
-          <a href="#help">
+          <a
+            href="#help"
+            onClick={(e) => {
+              e.preventDefault();
+              guardLeave(() => {
+                location.hash = "help";
+              });
+            }}
+          >
             <CircleHelp size={18} /> Ayuda
           </a>
           <button
-            onClick={() => void exit().catch((e) => setMessage(authMessage(e)))}
+            onClick={() =>
+              guardLeave(
+                () => void exit().catch((e) => setMessage(authMessage(e))),
+              )
+            }
           >
             <LogOut size={18} />
             {demo ? "Salir de la demo" : "Cerrar sesión"}
@@ -881,7 +948,8 @@ function Workspace({
                       : section}
                 </h1>
                 <div className="button-row">
-                  {section === "Pedidos" && selectedCampaign ? null : (
+                  {section === "Planilla" ||
+                  (section === "Pedidos" && selectedCampaign) ? null : (
                     <Button
                       disabled={busy}
                       onClick={() => {
@@ -913,6 +981,17 @@ function Workspace({
                   )}
                 </div>
               </div>
+              {section === "Planilla" && snapshot && (
+                <Suspense fallback={<p role="status">Abriendo planilla…</p>}>
+                  <Planilla
+                    ref={sheetRef}
+                    snapshot={snapshot}
+                    demo={demo}
+                    onSnapshot={setSnapshot}
+                    onDirtyChange={setSheetDirty}
+                  />
+                </Suspense>
+              )}
               {section === "Resumen" && (
                 <>
                   <div className="stats-grid">
@@ -1074,7 +1153,7 @@ function Workspace({
                   </section>
                 </>
               )}
-              {section !== "Resumen" && (
+              {section !== "Resumen" && section !== "Planilla" && (
                 <div className="toolbar">
                   <label className="search">
                     <Search size={18} />
@@ -1411,9 +1490,62 @@ function Workspace({
           )}
         </main>
         <div className="workspace-footer">
-          Pedika · Tu negocio en orden <a href="#privacy">Privacidad</a>
+          Pedika · Tu negocio en orden{" "}
+          <a
+            href="#privacy"
+            onClick={(e) => {
+              e.preventDefault();
+              guardLeave(() => {
+                location.hash = "privacy";
+              });
+            }}
+          >
+            Privacidad
+          </a>
         </div>
       </div>
+      {pendingLeave && (
+        <SheetDialog
+          title="Tienes cambios sin guardar"
+          close={() => setPendingLeave(null)}
+        >
+          <p>Elige qué hacer con las ediciones pendientes de la planilla.</p>
+          <div className="modal-actions">
+            <button
+              className="button secondary"
+              onClick={() => setPendingLeave(null)}
+            >
+              Seguir editando
+            </button>
+            <button
+              className="button secondary"
+              onClick={() => {
+                const go = pendingLeave;
+                if (!sheetRef.current?.discard()) return;
+                setSheetDirty(false);
+                setPendingLeave(null);
+                onNavigationGuard(null);
+                go();
+              }}
+            >
+              Descartar y salir
+            </button>
+            <button
+              className="button"
+              onClick={() => {
+                const go = pendingLeave;
+                setPendingLeave(null);
+                sheetRef.current?.reviewSave(() => {
+                  onNavigationGuard(null);
+                  go();
+                });
+              }}
+            >
+              Guardar y salir
+            </button>
+          </div>
+        </SheetDialog>
+      )}
       {correction && (
         <CorrectionDialog
           correction={correction}
