@@ -14,6 +14,9 @@ independientes que venden por catálogo y también tienen productos disponibles 
 
 ## Qué puedes hacer
 
+- **Editar en planilla:** trabajar con hojas de clientes, pedidos, productos, campañas
+  y finanzas; copiar y pegar bloques desde Excel y revisar varios cambios antes
+  de guardarlos juntos. Consulta [la guía de la planilla](docs/planilla.md).
 - **Organizar clientes:** mantener datos de contacto, notas e historial de pedidos.
 - **Trabajar por campaña:** agrupar pedidos por marca y campaña, finalizarla y consultar
   sus registros archivados sin perder deudas ni pagos pendientes.
